@@ -111,6 +111,7 @@ export async function GET(request: Request) {
     totalAvailable: prospectScans.totalAvailable,
     resultCount: prospectScans.resultCount,
     websiteChecks: prospectScans.websiteChecks,
+    results: prospectScans.results,
     createdAt: prospectScans.createdAt,
   }).from(prospectScans)
     .where(eq(prospectScans.organizationId, context.organization.id))
