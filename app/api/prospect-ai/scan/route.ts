@@ -46,7 +46,7 @@ async function findOfficialWebsite(name: string, city: string): Promise<{ status
   if (!key) return { status: "not_checked", url: null };
   try {
     const endpoint = new URL("https://api.bing.microsoft.com/v7.0/search");
-    endpoint.searchParams.set("q", \`"\${name}" \${city} site officiel\`);
+    endpoint.searchParams.set("q", `"${name}" ${city} site officiel`);
     endpoint.searchParams.set("count", "6");
     endpoint.searchParams.set("responseFilter", "Webpages");
     const response = await fetch(endpoint, {
@@ -115,7 +115,7 @@ export async function POST(request: Request) {
     endpoint.searchParams.set("nombre", String(input.limit));
     endpoint.searchParams.set("debut", "0");
     const response = await fetch(endpoint, {
-      headers: { Authorization: \`Bearer \${token}\`, Accept: "application/json" },
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       signal: AbortSignal.timeout(15000),
       cache: "no-store",
     });
@@ -123,7 +123,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "INSEE_AUTH_FAILED", message: "Le jeton Sirene est invalide ou n’a pas accès à l’API ouverte." }, { status: 502 });
     }
     if (!response.ok) {
-      return Response.json({ error: "INSEE_UPSTREAM_ERROR", message: \`L’API Sirene a répondu avec le statut \${response.status}.\` }, { status: 502 });
+      return Response.json({ error: "INSEE_UPSTREAM_ERROR", message: `L’API Sirene a répondu avec le statut ${response.status}.` }, { status: 502 });
     }
     const payload = await response.json() as SireneResponse;
     const establishments = (payload.etablissements ?? []).filter((item) =>
