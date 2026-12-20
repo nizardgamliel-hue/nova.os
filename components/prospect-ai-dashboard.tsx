@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Activity, ArrowDownToLine, ArrowUpRight, CheckCircle2, CircleAlert, Clock3, Globe2, LoaderCircle, MapPin, Search, ShieldCheck, Sparkles, Target, XCircle } from "lucide-react";
 import type { ProspectCandidate } from "@/lib/prospect-ai";
 
 type ScanMeta = { returned: number; totalAvailable: number; websiteChecks: "enabled" | "not_configured"; source: string; scannedAt: string };
-type ScanResponse = { data: ProspectCandidate[]; meta: ScanMeta };
+type ScanHistory = { id: string; location: string; activityCode: string; requestedLimit: number; totalAvailable: number; resultCount: number; websiteChecks: "enabled" | "not_configured"; results: ProspectCandidate[]; createdAt: string };
 const number = new Intl.NumberFormat("fr-FR");
 const statusLabel = (status: ProspectCandidate["websiteStatus"]) => status === "found" ? "Site détecté" : status === "not_found" ? "Aucun site repéré" : "Non vérifié";
 
@@ -18,6 +18,51 @@ export function ProspectAiDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
+  const [history, setHistory] = useState<ScanHistory[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(true);
+
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/prospect-ai/scan", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Historique indisponible");
+        return response.json();
+      })
+      .then((payload) => {
+        if (!active) return;
+        const items = (payload.data ?? []) as ScanHistory[];
+        setHistory(items);
+        if (items[0]) {
+          setResults(items[0].results ?? []);
+          setMeta({
+            returned: items[0].resultCount,
+            totalAvailable: items[0].totalAvailable,
+            websiteChecks: items[0].websiteChecks,
+            source: "INSEE Sirene 3.11",
+            scannedAt: new Date(items[0].createdAt).toISOString(),
+          });
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => { if (active) setHistoryLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  function restoreScan(scan: ScanHistory) {
+    setResults(scan.results ?? []);
+    setMeta({
+      returned: scan.resultCount,
+      totalAvailable: scan.totalAvailable,
+      websiteChecks: scan.websiteChecks,
+      source: "INSEE Sirene 3.11",
+      scannedAt: new Date(scan.createdAt).toISOString(),
+    });
+    setLocation(scan.location);
+    setActivityCode(scan.activityCode);
+    setLimit(String(scan.requestedLimit));
+    setFilter("all");
+  }
 
   const visible = useMemo(() => results.filter((item) => filter === "all" || item.websiteStatus === filter), [results, filter]);
   const noWebsite = results.filter((item) => item.websiteStatus === "not_found").length;
@@ -40,6 +85,11 @@ export function ProspectAiDashboard() {
       if (!response.ok) throw new Error(payload.message || "Impossible de lancer le scan.");
       setResults(payload.data ?? []);
       setMeta(payload.meta ?? null);
+      const refreshed = await fetch("/api/prospect-ai/scan", { cache: "no-store" });
+      if (refreshed.ok) {
+        const saved = await refreshed.json();
+        setHistory(saved.data ?? []);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Une erreur est survenue.");
     } finally {
@@ -99,6 +149,12 @@ export function ProspectAiDashboard() {
         <article><span><Globe2 size={17}/></span><div><small>Aucun site repéré</small><strong>{number.format(noWebsite)}</strong><em>À confirmer avant contact</em></div></article>
         <article><span><CheckCircle2 size={17}/></span><div><small>Site détecté</small><strong>{number.format(websitesFound)}</strong><em>Site public identifié</em></div></article>
         <article><span><Clock3 size={17}/></span><div><small>Non vérifiés</small><strong>{number.format(notChecked)}</strong><em>{meta?.websiteChecks === "not_configured" ? "Clé de recherche web absente" : "Vérification indisponible"}</em></div></article>
+      </section>
+
+
+      <section className="prospect-ai-history">
+        <header><div><span>HISTORIQUE</span><h2>Vos derniers scans</h2></div><small>{historyLoading ? "Chargement…" : history.length + " / 20 conservés"}</small></header>
+        {history.length ? <div className="prospect-ai-history-list">{history.map((scan) => <button key={scan.id} type="button" className={meta?.scannedAt === new Date(scan.createdAt).toISOString() ? "active" : ""} onClick={() => restoreScan(scan)}><strong>{scan.location || "France entière"}{scan.activityCode ? " · " + scan.activityCode : ""}</strong><span>{scan.resultCount} établissement{scan.resultCount > 1 ? "s" : ""} · {new Date(scan.createdAt).toLocaleString("fr-FR")}</span></button>)}</div> : <p className="prospect-ai-history-empty">{historyLoading ? "Récupération des scans enregistrés…" : "Vos prochains scans seront automatiquement sauvegardés ici."}</p>}
       </section>
 
       <section className="prospect-ai-results">
