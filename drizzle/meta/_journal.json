@@ -71,6 +71,13 @@
       "when": 1787928782615,
       "tag": "0009_harsh_william_stryker",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797767400000,
+      "tag": "0010_persist_prospect_scans",
+      "breakpoints": true
     }
   ]
 }

@@ -168,3 +168,21 @@ export const businessEvents = pgTable("business_events", { id:uuid("id").primary
 
 export type Contact = typeof contacts.$inferSelect;
 export type Deal = typeof deals.$inferSelect;
+
+
+export const prospectScans = pgTable("prospect_scans", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "restrict" }),
+  location: text("location").notNull().default(""),
+  activityCode: text("activity_code").notNull().default(""),
+  requestedLimit: integer("requested_limit").notNull(),
+  totalAvailable: integer("total_available").notNull().default(0),
+  resultCount: integer("result_count").notNull().default(0),
+  websiteChecks: text("website_checks").notNull().default("not_configured"),
+  results: jsonb("results").$type<import("@/lib/prospect-ai").ProspectCandidate[]>().notNull().default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("prospect_scans_org_created_idx").on(table.organizationId, table.createdAt),
+  index("prospect_scans_user_idx").on(table.userId),
+]);
