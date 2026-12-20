@@ -18,7 +18,9 @@
 - Maximum 25 establishments per scan.
 - Website checks run with concurrency 4 and an 8-second timeout.
 - The API route is restricted to OWNER, ADMIN and MANAGER roles.
-- Results are currently held in the browser session and can be exported to CSV; persistent scan history is a later iteration.
+- Every successful scan is persisted in PostgreSQL in `prospect_scans`, scoped to the active organization and attributed to the user who launched it.
+- The dashboard restores the latest scan on reload and lets authorized users revisit the last 20 scans for their organization.
+- Apply migration `0010_persist_prospect_scans.sql` before using the persisted scanner.
 
 ## Important interpretation
 
