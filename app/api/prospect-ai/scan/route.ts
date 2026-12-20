@@ -46,7 +46,7 @@ async function findOfficialWebsite(name: string, city: string): Promise<{ status
   if (!key) return { status: "not_checked", url: null };
   try {
     const endpoint = new URL("https://api.bing.microsoft.com/v7.0/search");
-    endpoint.searchParams.set("q", `"${name}" ${city} site officiel`);
+    endpoint.searchParams.set("q", \`"\${name}" \${city} site officiel\`);
     endpoint.searchParams.set("count", "6");
     endpoint.searchParams.set("responseFilter", "Webpages");
     const response = await fetch(endpoint, {
@@ -57,11 +57,16 @@ async function findOfficialWebsite(name: string, city: string): Promise<{ status
     if (!response.ok) return { status: "not_checked", url: null };
     const data = await response.json() as { webPages?: { value?: Array<{ url?: string; name?: string; snippet?: string }> } };
     const results = data.webPages?.value ?? [];
-    const nameTokens = name.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").split(/[^a-z0-9]+/).filter((token) => token.length > 2);\n    const official = results.find((result) => {
+    const nameTokens = name.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").split(/[^a-z0-9]+/).filter((token) => token.length > 2);
+    const official = results.find((result) => {
       if (!result.url) return false;
       try {
         const host = new URL(result.url).hostname.toLowerCase().replace(/^www\./, "");
-        const title = (result.name ?? "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");\n        const matchedName = nameTokens.length <= 1 ? nameTokens.some((token) => title.includes(token) || host.includes(token)) : nameTokens.filter((token) => title.includes(token) || host.includes(token)).length >= 2;\n        return matchedName && !excludedHosts.some((excluded) => host.includes(excluded));
+        const title = (result.name ?? "").toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+        const matchedName = nameTokens.length <= 1
+          ? nameTokens.some((token) => title.includes(token) || host.includes(token))
+          : nameTokens.filter((token) => title.includes(token) || host.includes(token)).length >= 2;
+        return matchedName && !excludedHosts.some((excluded) => host.includes(excluded));
       } catch {
         return false;
       }
@@ -110,15 +115,15 @@ export async function POST(request: Request) {
     endpoint.searchParams.set("nombre", String(input.limit));
     endpoint.searchParams.set("debut", "0");
     const response = await fetch(endpoint, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      headers: { Authorization: \`Bearer \${token}\`, Accept: "application/json" },
       signal: AbortSignal.timeout(15000),
       cache: "no-store",
     });
     if (response.status === 401 || response.status === 403) {
-      return Response.json({ error: "INSEE_AUTH_FAILED", message: "La clé API Sirene est invalide ou n’a pas accès à l’API ouverte." }, { status: 502 });
+      return Response.json({ error: "INSEE_AUTH_FAILED", message: "Le jeton Sirene est invalide ou n’a pas accès à l’API ouverte." }, { status: 502 });
     }
     if (!response.ok) {
-      return Response.json({ error: "INSEE_UPSTREAM_ERROR", message: `L’API Sirene a répondu avec le statut ${response.status}.` }, { status: 502 });
+      return Response.json({ error: "INSEE_UPSTREAM_ERROR", message: \`L’API Sirene a répondu avec le statut \${response.status}.\` }, { status: 502 });
     }
     const payload = await response.json() as SireneResponse;
     const establishments = (payload.etablissements ?? []).filter((item) =>
