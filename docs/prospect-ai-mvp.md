@@ -10,7 +10,7 @@
 
 ## Environment variables
 
-- `INSEE_API_KEY`: bearer token for the open Sirene API subscription.
+- `INSEE_API_TOKEN`: OAuth access token (Bearer) for the open Sirene API subscription.
 - `BING_SEARCH_API_KEY`: optional Bing Web Search key. Without it, website status is `not_checked`; the UI must not infer that an establishment has no website.
 
 ## Operational limits
