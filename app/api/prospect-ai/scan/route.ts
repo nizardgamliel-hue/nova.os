@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { desc, eq } from "drizzle-orm";
+import { getDb, isDatabaseConfigured } from "@/lib/db";
+import { prospectScans } from "@/lib/db/schema";
 import { requireContext } from "@/lib/auth/context";
 import { buildSireneQuery, formatEstablishmentAddress, scoreProspect, type ProspectCandidate, type WebsiteStatus } from "@/lib/prospect-ai";
 
@@ -93,12 +96,37 @@ async function mapWithConcurrency<T, R>(items: T[], concurrency: number, fn: (it
   return output;
 }
 
+
+export async function GET(request: Request) {
+  if (!isDatabaseConfigured()) return Response.json({ error: "DATABASE_NOT_CONFIGURED", message: "La base NOVA doit être configurée pour consulter l’historique." }, { status: 503 });
+  const auth = await requireContext(request);
+  if (auth.response) return auth.response;
+  const context = auth.context!;
+  if (!["OWNER", "ADMIN", "MANAGER"].includes(context.membership.role)) return Response.json({ error: "FORBIDDEN" }, { status: 403 });
+  const data = await getDb().select({
+    id: prospectScans.id,
+    location: prospectScans.location,
+    activityCode: prospectScans.activityCode,
+    requestedLimit: prospectScans.requestedLimit,
+    totalAvailable: prospectScans.totalAvailable,
+    resultCount: prospectScans.resultCount,
+    websiteChecks: prospectScans.websiteChecks,
+    createdAt: prospectScans.createdAt,
+  }).from(prospectScans)
+    .where(eq(prospectScans.organizationId, context.organization.id))
+    .orderBy(desc(prospectScans.createdAt))
+    .limit(20);
+  return Response.json({ data });
+}
+
 export async function POST(request: Request) {
   const auth = await requireContext(request);
   if (auth.response) return auth.response;
   if (!["OWNER", "ADMIN", "MANAGER"].includes(auth.context!.membership.role)) {
     return Response.json({ error: "FORBIDDEN", message: "Le rôle Manager ou supérieur est requis pour lancer un scan." }, { status: 403 });
   }
+
+  if (!isDatabaseConfigured()) return Response.json({ error: "DATABASE_NOT_CONFIGURED", message: "Connectez la base PostgreSQL NOVA pour enregistrer les scans." }, { status: 503 });
 
   const token = process.env.INSEE_API_TOKEN;
   if (!token) {
@@ -155,15 +183,31 @@ export async function POST(request: Request) {
       return { ...item, websiteStatus: website.status, websiteUrl: website.url, ...rating };
     });
 
+    const totalAvailable = payload.header?.total ?? results.length;
+    const websiteChecks = process.env.BING_SEARCH_API_KEY ? "enabled" : "not_configured";
+    const [savedScan] = await getDb().insert(prospectScans).values({
+      organizationId: auth.context!.organization.id,
+      userId: auth.context!.user.id,
+      location: input.location,
+      activityCode: input.activityCode,
+      requestedLimit: input.limit,
+      totalAvailable,
+      resultCount: results.length,
+      websiteChecks,
+      results,
+    }).returning({ id: prospectScans.id });
+
     return Response.json({
+      scanId: savedScan.id,
       data: results,
       meta: {
         returned: results.length,
-        totalAvailable: payload.header?.total ?? results.length,
-        websiteChecks: process.env.BING_SEARCH_API_KEY ? "enabled" : "not_configured",
+        totalAvailable,
+        websiteChecks,
         source: "INSEE Sirene 3.11",
         scannedAt: new Date().toISOString(),
         excludedPartialDiffusion: true,
+        persisted: true,
       },
     });
   } catch (error) {
