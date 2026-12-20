@@ -55,13 +55,13 @@ async function findOfficialWebsite(name: string, city: string): Promise<{ status
       cache: "no-store",
     });
     if (!response.ok) return { status: "not_checked", url: null };
-    const data = await response.json() as { webPages?: { value?: Array<{ url?: string; name?: string }> } };
+    const data = await response.json() as { webPages?: { value?: Array<{ url?: string; name?: string; snippet?: string }> } };
     const results = data.webPages?.value ?? [];
-    const official = results.find((result) => {
+    const nameTokens = name.toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").split(/[^a-z0-9]+/).filter((token) => token.length > 2);\n    const official = results.find((result) => {
       if (!result.url) return false;
       try {
         const host = new URL(result.url).hostname.toLowerCase().replace(/^www\./, "");
-        return !excludedHosts.some((excluded) => host.includes(excluded));
+        const title = (result.name ?? "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");\n        const matchedName = nameTokens.length <= 1 ? nameTokens.some((token) => title.includes(token) || host.includes(token)) : nameTokens.filter((token) => title.includes(token) || host.includes(token)).length >= 2;\n        return matchedName && !excludedHosts.some((excluded) => host.includes(excluded));
       } catch {
         return false;
       }
@@ -95,11 +95,11 @@ export async function POST(request: Request) {
     return Response.json({ error: "FORBIDDEN", message: "Le rôle Manager ou supérieur est requis pour lancer un scan." }, { status: 403 });
   }
 
-  const token = process.env.INSEE_API_KEY;
+  const token = process.env.INSEE_API_TOKEN;
   if (!token) {
     return Response.json({
       error: "INSEE_API_NOT_CONFIGURED",
-      message: "Ajoutez INSEE_API_KEY dans les variables d’environnement pour activer la recherche Sirene.",
+      message: "Ajoutez INSEE_API_TOKEN dans les variables d’environnement pour activer la recherche Sirene.",
     }, { status: 503 });
   }
 
